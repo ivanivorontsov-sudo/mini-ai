@@ -1,0 +1,53 @@
+name: Android CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6" > /dev/null
+
+      - name: Unit tests, release build, lint
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:lintRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx3g
+
+      - name: List outputs
+        if: always()
+        run: |
+          ls -la app/build/outputs/apk/release/ || true
+          find app/build/reports -name "*.xml" -o -name "*.html" | head -20 || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mini-ai-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore

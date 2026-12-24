@@ -1,6 +1,6 @@
 # Мини ИИ — офлайн-чат с нейросетью на Android
 
-> **О стороннем движке и моделях.** `llama.cpp` — самостоятельный проект ggml-org для локального запуска моделей. В README перечислены модели Qwen и собственная IvanGPT; пользователь также может загрузить свой GGUF-файл. Лицензия определяется конкретной моделью и её версией.
+> **О стороннем движке и моделях.** `llama.cpp` — самостоятельный проект ggml-org для локального запуска моделей. В README перечислены модели Qwen, Gemma и собственная IvanGPT; пользователь также может загрузить свой GGUF-файл. Лицензия определяется конкретной моделью и её версией.
 
 Основано на официальном примере [llama.cpp/examples/llama.android](https://github.com/ggml-org/llama.cpp/tree/master/examples/llama.android) (MIT), llama.cpp подключён сабмодулем `third_party/llama.cpp`.
 
@@ -17,6 +17,8 @@
 |---|---|---|---|---|
 | [Qwen2.5-7B-Instruct Q4_K_M](https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/blob/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf) | 4.68 ГБ | 8+ ГБ | Apache 2.0 | 65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423 |
 | [Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf) | 2.50 ГБ | 6+ ГБ | Apache 2.0 | 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597 |
+| [Gemma 3 1B Instruct Q4_K_M](https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/blob/main/gemma-3-1b-it-Q4_K_M.gguf) | 0.81 ГБ (806 058 272 байт) | 3+ ГБ | Gemma Terms of Use | 8270790f3ab69fdfe860b7b64008d9a19986d8df7e407bb018184caa08798ebd |
+| [Gemma 3 4B Instruct Q4_K_M](https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/blob/main/gemma-3-4b-it-Q4_K_M.gguf) | 2.49 ГБ (2 489 894 016 байт) | 6+ ГБ | Gemma Terms of Use | 04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19 |
 | [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/main/qwen2.5-1.5b-instruct-q4_k_m.gguf) | 1.12 ГБ | 3+ ГБ | Apache 2.0 | 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e |
 | [Qwen2.5-0.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/main/qwen2.5-0.5b-instruct-q4_k_m.gguf) | 0.49 ГБ | 2+ ГБ | Apache 2.0 | 74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db |
 
@@ -29,6 +31,9 @@
 Чат идёт ровно в формате обучения (`ivan-gpt/prep_chat.py`): строки `Человек: …` / `ИИ: …`, ответ до перевода строки, фильтр `safety.py` перенесён в приложение. Показывается версия модели и предлагается обновление.
 
 Также есть «Своя модель по ссылке (.gguf)».
+
+### Gemma
+Gemma 3 (архитектура `gemma3`) поддерживается llama.cpp из сабмодуля (коммит `0a1ef309cdbb`, 21.10.2026). Файлы unsloth скачиваются напрямую без токена и без принятия условий на Hugging Face. Чат-шаблон берётся из GGUF: llama.cpp распознаёт шаблон Gemma по `<start_of_turn>`, системный промпт вклеивается в первое сообщение пользователя, ответ заканчивается на `<end_of_turn>` (это EOS у Gemma 3 IT). Использование Gemma регулируется [Gemma Terms of Use](https://ai.google.dev/gemma/terms) и [Gemma Prohibited Use Policy](https://ai.google.dev/gemma/prohibited_use_policy).
 
 ## Сборка
 ```
