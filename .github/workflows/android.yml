@@ -21,10 +21,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6" > /dev/null
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6" > /dev/null
 
       - name: Unit tests, release build, lint
         run: ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:lintRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx3g
@@ -33,7 +35,7 @@ jobs:
         if: always()
         run: |
           ls -la app/build/outputs/apk/release/ || true
-          find app/build/reports -name "*.xml" -o -name "*.html" | head -20 || true
+          find app/build/reports app/build/test-results -type f 2>/dev/null | head -30 || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
