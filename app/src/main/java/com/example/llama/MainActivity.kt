@@ -102,8 +102,10 @@ class MainActivity : AppCompatActivity() {
     private fun showModels() {
         val ram = totalRamGb()
         val dir = DownloadService.modelsDir(this)
-        val ivanFile = File(dir, "ivan-gpt.gguf")
-        val ivanItem = "${IvanGpt.TITLE}" + (if (ivanFile.exists()) " ✅ ${IvanGpt.installedVersion(this) ?: "скачана"}" else "") + "\n${IvanGpt.NOTE}"
+        // Ivan GPT can no longer be downloaded; an already installed copy can still be used or deleted.
+        val ivanFile = File(dir, IVAN_FILE)
+        val hasIvan = ivanFile.exists()
+        val ivanItem = "$IVAN_TITLE ✅ установлена\nФайл на этом телефоне, скачивание отключено"
         val catalog = Models.list.map { m ->
             val have = File(dir, m.fileName).exists()
             val part = File(dir, m.fileName + ".part")
@@ -111,32 +113,28 @@ class MainActivity : AppCompatActivity() {
             val warn = if (ram < m.ramGb - 0.5) " ⚠ мало памяти" else ""
             "${m.title}$st\n${"%.1f".format(m.size / 1e9)} ГБ · нужно ОЗУ от ${m.ramGb} ГБ$warn\n${m.note}"
         }
-        val tokenItem = "🔑 GitHub-токен для Ivan GPT: " + (if (SecureStore.githubToken(this) != null) "сохранён" else "не задан")
-        val items = (listOf(ivanItem) + catalog + listOf("🔗 Своя модель по ссылке (.gguf)", tokenItem)).toTypedArray()
+        val items = ((if (hasIvan) listOf(ivanItem) else emptyList()) + catalog + listOf("🔗 Своя модель по ссылке (.gguf)")).toTypedArray()
+        val offset = if (hasIvan) 1 else 0
         AlertDialog.Builder(this)
             .setTitle("Выберите модель (у вас ОЗУ ≈ ${"%.1f".format(ram)} ГБ)")
             .setItems(items) { _, i ->
                 when {
-                    i == 0 -> ivanAction()
-                    i <= Models.list.size -> Models.list[i - 1].let { if (!maybePause(it)) modelAction(it) }
-                    i == Models.list.size + 1 -> askUrl()
-                    else -> askToken()
+                    hasIvan && i == 0 -> localIvanAction(ivanFile)
+                    i - offset < Models.list.size -> Models.list[i - offset].let { if (!maybePause(it)) modelAction(it) }
+                    else -> askUrl()
                 }
             }
             .setNeutralButton("Файл с телефона") { _, _ -> pickFile.launch(arrayOf("*/*")) }
             .setNegativeButton("Закрыть", null).show()
     }
 
-    private fun askToken(then: (() -> Unit)? = null) {
-        val et = EditText(this).apply {
-            hint = "ghp_… или github_pat_…"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        AlertDialog.Builder(this).setTitle("GitHub-токен")
-            .setMessage("Репозиторий Ivan GPT приватный. Создайте на github.com → Settings → Developer settings токен с правом чтения (Contents: Read) для репозитория ivan-gpt. Токен хранится только на этом телефоне в зашифрованном виде.")
-            .setView(et)
-            .setPositiveButton("Сохранить") { _, _ -> SecureStore.setGithubToken(this, et.text.toString()); toast("Токен сохранён"); then?.invoke() }
-            .setNeutralButton("Удалить токен") { _, _ -> SecureStore.setGithubToken(this, null); toast("Токен удалён") }
-            .setNegativeButton("Отмена", null).show()
+    /** Already installed Ivan GPT: use or delete only, no download and no update. */
+    private fun localIvanAction(f: File) {
+        AlertDialog.Builder(this).setTitle(IVAN_TITLE)
+            .setMessage("Модель уже есть на этом телефоне. Скачать или обновить её из приложения больше нельзя.")
+            .setPositiveButton("Использовать") { _, _ -> loadModel(f) }
+            .setNegativeButton("Удалить") { _, _ -> if (currentModel == f) unload(); f.delete(); toast("Модель удалена") }
+            .setNeutralButton("Отмена", null).show()
     }
 
     private fun askUrl() {
@@ -152,43 +150,6 @@ class MainActivity : AppCompatActivity() {
                 Models.dynamic[m.id] = m
                 DownloadService.start(this, m)
             }.setNegativeButton("Отмена", null).show()
-    }
-
-    /** Ivan GPT: always the latest release; offers an update when a newer tag exists. */
-    private fun ivanAction() {
-        val f = File(DownloadService.modelsDir(this), "ivan-gpt.gguf")
-        if (SecureStore.githubToken(this) == null && !f.exists()) { askToken { ivanAction() }; return }
-        statusTv.text = "Ivan GPT: проверяю последний релиз…"
-        lifecycleScope.launch {
-            val res = withContext(Dispatchers.IO) { runCatching { IvanGpt.resolveLatest(this@MainActivity) } }
-            val m = res.getOrNull()
-            val have = IvanGpt.installedVersion(this@MainActivity)
-            if (f.exists()) {
-                val upd = m != null && m.version != have
-                val msg = "Установлена: ${have ?: "файл с телефона"}\n" + when {
-                    m == null -> "Проверить обновление не удалось: ${res.exceptionOrNull()?.message}"
-                    upd -> "Вышла новая версия: ${m.version}"
-                    else -> "Это последняя версия."
-                }
-                statusTv.text = "Ivan GPT ${have ?: ""}"
-                AlertDialog.Builder(this@MainActivity).setTitle(IvanGpt.TITLE).setMessage(msg)
-                    .setPositiveButton(if (upd) "Обновить" else "Использовать") { _, _ ->
-                        if (upd) { Models.dynamic[m!!.id] = m; if (currentModel == f) unload(); f.delete(); DownloadService.start(this@MainActivity, m) } else loadModel(f)
-                    }
-                    .setNegativeButton("Удалить") { _, _ -> if (currentModel == f) unload(); f.delete(); toast("Модель удалена") }
-                    .setNeutralButton(if (upd) "Позже" else "Отмена") { _, _ -> if (upd) loadModel(f) }.show()
-                return@launch
-            }
-            if (m == null) {
-                val e = res.exceptionOrNull()
-                statusTv.text = "Ivan GPT: ${e?.message}"
-                if (e is IvanGpt.NeedToken) askToken { ivanAction() }
-                return@launch
-            }
-            statusTv.text = "Ivan GPT ${m.version}: скачиваю ${m.size / 1_000_000} МБ…"
-            Models.dynamic[m.id] = m
-            DownloadService.start(this@MainActivity, m)
-        }
     }
 
     private fun modelAction(m: ModelInfo) {
@@ -411,6 +372,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "MiniAI"
+        const val IVAN_FILE = "ivan-gpt.gguf"
+        const val IVAN_TITLE = "Ivan GPT (модель Ивана)"
         const val HONEST_PROMPT = """Ты — честный и точный помощник. Всегда отвечай по-русски.
 Правила:
 1. Говори только то, в чём уверен. Если не знаешь или не уверен — прямо скажи «Не знаю» или «Не уверен», не выдумывай.

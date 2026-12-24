@@ -1,13 +1,10 @@
 package com.example.llama
 
 import android.content.Context
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Ivan GPT: Ivan's own tiny model (≈10M params, Llama-like, SentencePiece BPE 8000, context 256).
- * Always takes the LATEST release of the private repo via the GitHub API with the user's own token.
+ * Since 1.2.1 the app can no longer download it; only a file already on the phone can be used.
  * Chat format is exactly the one it was trained on (ivan-gpt/prep_chat.py, chat_eval_lib.py):
  *   "Человек: …\nИИ: …" lines, prompt ends with "\nИИ:", reply stops at EOS or the first newline,
  *   only the last ~200 tokens of history are kept.
@@ -15,45 +12,6 @@ import java.net.URL
 object IvanGpt {
     const val ID = "ivan_gpt"
     const val TITLE = "Ivan GPT (модель Ивана)"
-    const val NOTE = "Маленькая модель Ивана, обучена с нуля, пишет в его стиле, факты путает. ≈10 млн параметров, ~20 МБ, работает на любом телефоне. Нужен ваш GitHub-токен (репозиторий приватный)."
-    /** Where to look for the .gguf, in order. Both repos are private; nothing is mirrored publicly. */
-    val REPOS = listOf("ivanivorontsov-sudo/ivan-gpt", "ivanivorontsov-sudo/mini-ai")
-
-    class NeedToken(msg: String) : Exception(msg)
-
-    private fun api(path: String, token: String): JSONObject {
-        val c = URL("https://api.github.com/$path").openConnection() as HttpURLConnection
-        c.setRequestProperty("Authorization", "Bearer $token")
-        c.setRequestProperty("Accept", "application/vnd.github+json")
-        c.connectTimeout = 15000; c.readTimeout = 30000
-        val code = c.responseCode
-        if (code == 401) throw NeedToken("GitHub не принял токен (401). Проверьте его в настройках.")
-        if (code == 404) return JSONObject()
-        if (code != 200) throw Exception("GitHub ответил $code")
-        return JSONObject(c.inputStream.bufferedReader().readText())
-    }
-
-    /** Finds the newest release that has ivan-gpt*.gguf (or a zip with it). Network call: run off the main thread. */
-    fun resolveLatest(c: Context): ModelInfo {
-        val token = SecureStore.githubToken(c) ?: throw NeedToken("Введите GitHub-токен с доступом к репозиторию ivan-gpt (Настройки → GitHub-токен).")
-        for (repo in REPOS) {
-            val rel = api("repos/$repo/releases/latest", token)
-            val assets = rel.optJSONArray("assets") ?: continue
-            var best: JSONObject? = null; var zipped = false
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i); val n = a.getString("name").lowercase()
-                val isIvan = repo.endsWith("ivan-gpt") || n.startsWith("ivan-gpt")
-                if (isIvan && n.endsWith(".gguf")) { best = a; zipped = false; break }
-                if (isIvan && n.endsWith(".zip") && n.contains("gguf") && best == null) { best = a; zipped = true }
-            }
-            val a = best ?: continue
-            val tag = rel.optString("tag_name")
-            val sha = a.optString("digest").removePrefix("sha256:").takeIf { it.length == 64 } ?: ""
-            return ModelInfo(ID, TITLE, a.getString("url"), "ivan-gpt.gguf", a.getLong("size"), sha, 1, NOTE,
-                githubAuth = true, version = if (repo.endsWith("ivan-gpt")) tag else "$tag (копия в mini-ai)", zipped = zipped)
-        }
-        throw Exception("В последнем релизе ivan-gpt нет файла .gguf. Можно загрузить ivan-gpt.gguf кнопкой «Файл с телефона».")
-    }
 
     fun installedVersion(c: Context) = c.getSharedPreferences("mini", Context.MODE_PRIVATE).getString("ivan_ver", null)
     fun setInstalledVersion(c: Context, v: String) = c.getSharedPreferences("mini", Context.MODE_PRIVATE).edit().putString("ivan_ver", v).apply()
