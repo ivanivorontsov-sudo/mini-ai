@@ -1,4 +1,5 @@
 #include <android/log.h>
+#include <exception>
 #include <jni.h>
 #include <iomanip>
 #include <cmath>
@@ -37,6 +38,7 @@ static llama_model                      * g_model;
 static llama_context                    * g_context;
 static common_batch                       g_batch;
 static common_chat_templates_ptr          g_chat_templates;
+static bool                               g_use_jinja = false;
 static common_sampler                   * g_sampler;
 
 extern "C"
@@ -129,6 +131,14 @@ Java_com_arm_aichat_internal_InferenceEngineImpl_prepare(JNIEnv * /*env*/, jobje
     g_context = context;
     g_batch = common_batch(context);
     g_chat_templates = common_chat_templates_init(g_model, "");
+    // Legacy (non-Jinja) formatting only knows a fixed set of templates. Gemma 4 uses
+    // "<|turn>" / "<turn|>" and is only handled by the Jinja/autoparser path, so switch to it
+    // for such models; all other models keep the previous legacy behaviour.
+    {
+        const char * tmpl = llama_model_chat_template(g_model, nullptr);
+        g_use_jinja = tmpl && std::string(tmpl).find("<|turn>") != std::string::npos;
+        LOGi("%s: chat template formatting: %s", __func__, g_use_jinja ? "jinja" : "legacy");
+    }
     g_sampler = new_sampler(DEFAULT_SAMPLER_TEMP);
     return 0;
 }
@@ -301,8 +311,15 @@ static std::string chat_add_and_format(const std::string &role, const std::strin
     common_chat_msg new_msg;
     new_msg.role = role;
     new_msg.content = content;
-    auto formatted = common_chat_format_single(
-            g_chat_templates.get(), chat_msgs, new_msg, role == ROLE_USER, /* use_jinja */ false);
+    std::string formatted;
+    try {
+        formatted = common_chat_format_single(
+                g_chat_templates.get(), chat_msgs, new_msg, role == ROLE_USER, g_use_jinja);
+    } catch (const std::exception & e) {
+        // Never let a C++ exception cross JNI (it would abort the app): fall back to plain text.
+        LOGe("%s: chat template failed: %s", __func__, e.what());
+        formatted = content;
+    }
     chat_msgs.push_back(new_msg);
     LOGi("%s: Formatted and added %s message: \n%s\n", __func__, role.c_str(), formatted.c_str());
     return formatted;

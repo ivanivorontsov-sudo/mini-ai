@@ -7,11 +7,11 @@ class GemmaCatalogTest {
     private val gemma = Models.list.filter { it.id.startsWith("gemma") }
 
     @Test fun catalogContainsGemma() {
-        assertEquals(listOf("gemma3_1b", "gemma3_4b"), gemma.map { it.id })
+        assertEquals(listOf("gemma3_1b", "gemma4_e2b", "gemma4_e4b"), gemma.map { it.id })
         for (m in gemma) {
             assertTrue(m.title.contains("Gemma"))
             assertTrue(m.note.contains("ОЗУ"))
-            assertTrue(m.note.contains("Gemma Terms of Use"))
+            assertTrue(m.note.contains(if (m.id.startsWith("gemma4")) "Apache 2.0" else "Gemma Terms of Use"))
             assertTrue(m.ramGb >= 3)
         }
     }
@@ -23,11 +23,17 @@ class GemmaCatalogTest {
         assertEquals(806058272L, g1.size)
         assertEquals("8270790f3ab69fdfe860b7b64008d9a19986d8df7e407bb018184caa08798ebd", g1.sha256)
 
-        val g4 = Models.byId("gemma3_4b")!!
-        assertEquals("https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf", g4.url)
-        assertEquals("gemma-3-4b-it-Q4_K_M.gguf", g4.fileName)
-        assertEquals(2489894016L, g4.size)
-        assertEquals("04a43a22e8d2003deda5acc262f68ec1005fa76c735a9962a8c77042a74a7d19", g4.sha256)
+        val e2 = Models.byId("gemma4_e2b")!!
+        assertEquals("https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf", e2.url)
+        assertEquals("gemma-4-E2B-it-Q4_K_M.gguf", e2.fileName)
+        assertEquals(3106738272L, e2.size)
+        assertEquals("740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8", e2.sha256)
+
+        val e4 = Models.byId("gemma4_e4b")!!
+        assertEquals("https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf", e4.url)
+        assertEquals("gemma-4-E4B-it-Q4_K_M.gguf", e4.fileName)
+        assertEquals(4977171584L, e4.size)
+        assertEquals("85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87", e4.sha256)
     }
 
     @Test fun catalogIsConsistent() {
@@ -77,5 +83,30 @@ class GemmaCatalogTest {
         )
         assertEquals("<end_of_turn>", GemmaChatFormat.END_OF_TURN)
         assertFalse(out.contains("<start_of_turn>system"))
+    }
+
+    @Test fun gemma4SingleTurnWithSystem() {
+        assertEquals(
+            "<|turn>system\nТы — помощник.<turn|>\n<|turn>user\nПривет<turn|>\n<|turn>model\n",
+            GemmaChatFormat.singleTurnGemma4("Ты — помощник.", "Привет")
+        )
+    }
+
+    @Test fun gemma4MultiTurn() {
+        val out = GemmaChatFormat.formatGemma4(listOf(
+            GemmaChatFormat.Msg("system", "Система"),
+            GemmaChatFormat.Msg("user", "Раз"),
+            GemmaChatFormat.Msg("assistant", "Один"),
+            GemmaChatFormat.Msg("user", "Два"),
+        ))
+        assertEquals(
+            "<|turn>system\nСистема<turn|>\n" +
+            "<|turn>user\nРаз<turn|>\n" +
+            "<|turn>model\nОдин<turn|>\n" +
+            "<|turn>user\nДва<turn|>\n" +
+            "<|turn>model\n",
+            out
+        )
+        assertEquals("<turn|>", GemmaChatFormat.GEMMA4_TURN_END)
     }
 }
